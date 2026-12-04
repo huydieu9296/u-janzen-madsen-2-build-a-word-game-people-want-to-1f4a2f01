@@ -22,6 +22,16 @@ export function inkRefundFor(length) {
 export const POINTS_FRESH = 10;
 export const POINTS_PAINTED = 5;
 
+/** Golden letters: 2 per board, worth 20 points and refunding +1 ink each. */
+export const GOLDEN_COUNT = 2;
+export const GOLDEN_POINTS = 20;
+export const GOLDEN_INK = 1;
+
+/** The Inkwell meter: each painted fresh letter adds 1; at 10 it overflows +5 ink. */
+export const WELL_PER_LETTER = 1;
+export const WELL_FULL = 10;
+export const WELL_BONUS_INK = 5;
+
 /** Reshuffling the unpainted letters costs this much ink. */
 export const SHUFFLE_COST = 3;
 

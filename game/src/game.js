@@ -1,6 +1,6 @@
 // The game itself, with no DOM in it: boards, ink, scoring and win/lose. The browser loop and
 // the screenshot autopilot both drive this same state, so a test can play a whole game here.
-import { BOARD_CELLS, LEVELS, MIN_WORD, POINTS_FRESH, POINTS_PAINTED, SHUFFLE_COST, inkRefundFor } from './config.js';
+import { BOARD_CELLS, GOLDEN_INK, GOLDEN_POINTS, LEVELS, MIN_WORD, POINTS_FRESH, POINTS_PAINTED, SHUFFLE_COST, WELL_BONUS_INK, WELL_FULL, WELL_PER_LETTER, inkRefundFor } from './config.js';
 import { buildBoard, cellsAdjacent, neighbours, pathWord, shuffleUnpainted } from './board.js';
 import { WORD_SET, isWord } from './words.js';
 import { createRandom } from './random.js';
@@ -22,6 +22,8 @@ export function createGame(seed) {
     levelIndex: 0,
     letters: [],
     painted: new Array(BOARD_CELLS).fill(false),
+    golden: [],
+    well: 0,
     ink: LEVELS[0].ink,
     inkStart: LEVELS[0].ink,
     score: 0,
@@ -37,6 +39,8 @@ export function createGame(seed) {
     lastWord: '',
     lastPoints: 0,
     lastRefund: 0,
+    lastGold: 0,
+    lastWellBonus: 0,
     won: false,
     planted: [],
   };
@@ -51,6 +55,8 @@ export function startBoard(game, levelIndex) {
   const built = buildBoard(game.random, level.vowels);
   game.letters = built.letters;
   game.planted = built.planted;
+  game.golden = built.golden;
+  game.well = 0;
   game.painted = new Array(BOARD_CELLS).fill(false);
   game.ink = level.ink;
   game.inkStart = level.ink;
@@ -61,6 +67,8 @@ export function startBoard(game, levelIndex) {
   game.lastWord = '';
   game.lastPoints = 0;
   game.lastRefund = 0;
+  game.lastGold = 0;
+  game.lastWellBonus = 0;
   game.phase = PHASE_PLAY;
   game.feedback = `${level.label} — ink ${level.ink}. Paint all 25 letters!`;
   game.feedbackKind = 'info';
@@ -84,9 +92,33 @@ export function checkPath(path) {
 }
 
 /**
+ * Preview a trace before it is submitted: the word, how many fresh letters it paints
+ * (and what they cost in ink), how much ink it refunds (length refund + golden letters)
+ * and where the Inkwell meter would land. Used by the trace preview line and the tests.
+ */
+export function previewTrace(game, path) {
+  const word = pathWord(game.letters, path).toLowerCase();
+  const freshCells = path.filter((cell) => !game.painted[cell]);
+  const goldFresh = freshCells.filter((cell) => game.golden.includes(cell)).length;
+  const refund = inkRefundFor(word.length) + goldFresh * GOLDEN_INK;
+  const wellAfter = game.well + freshCells.length * WELL_PER_LETTER;
+  return {
+    word,
+    fresh: freshCells.length,
+    goldFresh,
+    cost: freshCells.length,
+    refund,
+    wellAfter,
+    wellBonus: wellAfter >= WELL_FULL ? WELL_BONUS_INK : 0,
+  };
+}
+
+/**
  * Submit a traced path. A valid new word paints its fresh letters (1 ink each), refunds ink
- * for long words, scores fresh letters at 10 and painted ones at 5, times the combo. A miss
- * breaks the combo. Returns what happened, for the feedback line.
+ * for long words, scores fresh letters at 10 and painted ones at 5, times the combo. A golden
+ * fresh letter scores 20 and refunds +1 ink. Each painted fresh letter fills the Inkwell
+ * meter by 1; at 10 the well overflows for +5 ink. A miss breaks the combo. Returns what
+ * happened, for the feedback line.
  */
 export function submitPath(game, path) {
   if (game.phase !== PHASE_PLAY) return { ok: false, message: 'Start a game first.' };
@@ -97,16 +129,29 @@ export function submitPath(game, path) {
   if (game.foundSet.has(word)) return miss(game, `"${word.toUpperCase()}" already found on this board.`);
   const fresh = path.filter((cell) => !game.painted[cell]).length;
   if (fresh > game.ink) return miss(game, `Not enough ink — "${word.toUpperCase()}" needs ${fresh} fresh letters.`);
-  const refund = inkRefundFor(word.length);
+  const preview = previewTrace(game, path);
+  const refund = preview.refund;
+  const goldFresh = preview.goldFresh;
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
   const mult = Math.min(game.combo, 5);
-  const base = path.reduce((sum, cell) => sum + (game.painted[cell] ? POINTS_PAINTED : POINTS_FRESH), 0);
+  const base = path.reduce((sum, cell) => {
+    if (game.painted[cell]) return sum + POINTS_PAINTED;
+    if (game.golden.includes(cell)) return sum + GOLDEN_POINTS;
+    return sum + POINTS_FRESH;
+  }, 0);
   const points = base * mult;
   path.forEach((cell) => {
     game.painted[cell] = true;
   });
-  game.ink = Math.min(MAX_INK, game.ink - fresh + refund);
+  // The Inkwell meter: every fresh letter painted fills it; a full well overflows +5 ink.
+  game.well += fresh * WELL_PER_LETTER;
+  let wellBonus = 0;
+  if (game.well >= WELL_FULL) {
+    game.well -= WELL_FULL;
+    wellBonus = WELL_BONUS_INK;
+  }
+  game.ink = Math.min(MAX_INK, game.ink - fresh + refund + wellBonus);
   game.score += points;
   game.totalScore += points;
   game.wordsPlayed += 1;
@@ -115,6 +160,8 @@ export function submitPath(game, path) {
   game.lastWord = word;
   game.lastPoints = points;
   game.lastRefund = refund;
+  game.lastGold = goldFresh;
+  game.lastWellBonus = wellBonus;
   const painted = paintedCount(game);
   if (painted === BOARD_CELLS) {
     game.score += BOARD_CLEAR_BONUS;
@@ -139,9 +186,28 @@ export function submitPath(game, path) {
     return { ok: true, word, points, refund, fresh, message: game.feedback };
   }
   const refundText = refund > 0 ? ` INK REFUND +${refund}!` : '';
-  game.feedback = `"${word.toUpperCase()}" +${points} points (combo x${mult}).${refundText} ${painted}/25 painted.`;
+  const goldText = goldFresh > 0 ? ` GOLDEN ✦ x${goldFresh} (+${goldFresh} ink)!` : '';
+  const wellText = wellBonus > 0 ? ` THE WELL OVERFLOWS +${wellBonus} INK!` : '';
+  game.feedback = `"${word.toUpperCase()}" +${points} points (combo x${mult}).${refundText}${goldText}${wellText} ${painted}/25 painted.`;
   game.feedbackKind = 'win';
-  return { ok: true, word, points, refund, fresh, message: game.feedback };
+  checkStuck(game);
+  return { ok: true, word, points, refund, fresh, gold: goldFresh, wellBonus, message: game.feedback };
+}
+
+/**
+ * The soft-lock guard: with letters left but no playable word and not enough ink to
+ * shuffle, the player could never move again — so the game ends, out of ink. (A single
+ * unpainted letter with 1 ink and no word through it is the classic case.)
+ */
+export function checkStuck(game) {
+  if (game.phase !== PHASE_PLAY) return false;
+  if (game.ink > SHUFFLE_COST) return false;
+  if (findWordOnBoard(game)) return false;
+  game.phase = PHASE_OVER;
+  game.won = false;
+  game.feedback = `No word left to paint and only ${game.ink} ink — not enough to shuffle. Out of ink!`;
+  game.feedbackKind = 'lose';
+  return true;
 }
 
 function miss(game, message) {
@@ -163,11 +229,12 @@ export function nextBoard(game) {
 export function shuffleBoard(game) {
   if (game.phase !== PHASE_PLAY) return { ok: false, message: 'Start a game first.' };
   if (game.ink <= SHUFFLE_COST) return { ok: false, message: `Shuffle costs ${SHUFFLE_COST} ink — not enough left.` };
-  game.letters = shuffleUnpainted(game.random, game.letters, game.painted);
+  game.letters = shuffleUnpainted(game.random, game.letters, game.painted, game.golden);
   game.ink -= SHUFFLE_COST;
   game.combo = 0;
   game.feedback = `Letters shuffled (-${SHUFFLE_COST} ink). Combo reset.`;
   game.feedbackKind = 'info';
+  checkStuck(game);
   return { ok: true, message: game.feedback };
 }
 
@@ -186,6 +253,8 @@ export function restartGame(game) {
 /**
  * Find a playable word on the board by depth-first search, preferring words that paint the
  * most fresh letters, then the longest word. Returns a path, or null when nothing is found.
+ * The walk is pruned by word prefixes: a path that no dictionary word starts with cannot
+ * grow into a word, so it is cut there (same result as an unpruned search, far faster).
  */
 export function findWordOnBoard(game, maxLength = 7) {
   let best = null;
@@ -210,6 +279,8 @@ export function findWordOnBoard(game, maxLength = 7) {
   function walk(path, used) {
     consider(path);
     if (path.length >= maxLength) return;
+    // Prune: no dictionary word starts with this path's letters, so it can't grow.
+    if (!WORD_PREFIXES.has(pathWord(letters, path).toLowerCase())) return;
     const last = path[path.length - 1];
     for (const next of neighbours(last)) {
       if (used.has(next)) continue;
@@ -225,6 +296,12 @@ export function findWordOnBoard(game, maxLength = 7) {
     walk([start], new Set([start]));
   }
   return best;
+}
+
+/** Every proper prefix of every dictionary word, for pruning the autopilot search. */
+export const WORD_PREFIXES = new Set();
+for (const word of WORD_SET) {
+  for (let i = 1; i < word.length; i += 1) WORD_PREFIXES.add(word.slice(0, i));
 }
 
 /** Play one autopilot word (or shuffle when stuck); returns false when the board is done. */

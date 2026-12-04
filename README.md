@@ -19,11 +19,19 @@ back with long words, and run dry before the board is full and the game ends.
   6 or more **+6**. Short words bleed you dry; long words keep you alive.
 - **Painted letters are cheap** — reuse a painted letter for free: fresh letters score
   **10 points**, painted ones **5**.
+- **Golden letters** — each board hides **2 golden letters** (✦): a golden fresh letter
+  scores **20 points** and refunds **+1 ink**. Hunt them — they are never on a planted
+  word's starting cell.
+- **The Inkwell** — every fresh letter you paint fills the well by **1**. At **10** the
+  well overflows for **+5 ink**. The well meter sits in the HUD next to the ink bar.
+- **Trace preview** — while you trace, the word line shows the cost before you commit:
+  fresh letters, ink cost, refund and any golden letters or well overflow.
 - **Combos multiply** — valid words in a row score ×1, ×2, ×3… (capped at ×5). A miss
   ("Not a word", "Too short", "Already found") breaks the combo.
 - **Win or lose** — paint all **25 letters** to clear a board (+100 bonus) and move to
   the next. Run out of ink first and the game ends. Clear all 3 boards to win.
-- **Stuck?** Shuffle the unpainted letters for 3 ink.
+- **Stuck?** Shuffle the unpainted letters for 3 ink. If no word is left to paint and
+  you can't afford a shuffle, the game ends out of ink — it can never soft-lock.
 
 ## Controls
 
@@ -37,20 +45,25 @@ and the side panel repeats the ink rules during play.
   http://localhost:8080. No build step, no network request, no library.
 - **Hand-in:** `main.ts` copies `game/` and `screenshots/` to `/output` and writes
   `/output/dossier.json` with the vendored make.fun library.
-- **Screenshots:** four real renders of the game itself (title + how to play, mid-game,
-  long-word combo with ink refund, winning end screen), taken by the maker in a browser.
+- **Screenshots:** four real renders of the game itself (title + how to play with all 7
+  rules, mid-game, money shot: a golden-letter trace with a well overflow, winning end
+  screen), taken by the maker in a browser.
 - **Tests:** `node test-game.mjs` plays the pure game logic in Node (dictionary, board,
-  trace rules, ink, refunds, shuffle, win and lose) — 34 checks.
+  trace rules, ink, refunds, golden letters, Inkwell meter, soft-lock guard, shuffle,
+  win and lose) — 51 checks.
 
 ## Files
 
 - `game/index.html` — page shell and all styling (flat colours, system font).
-- `game/src/config.js` — tuning numbers, levels, palette.
+- `game/src/config.js` — tuning numbers, levels, palette, golden-letter and Inkwell
+  constants.
 - `game/src/words.js` — the dictionary (~2,500 common English words, 3–8 letters).
-- `game/src/board.js` — board building (hidden words planted on winding paths),
-  adjacency and trace checks.
-- `game/src/game.js` — the rules: ink, scoring, combos, win/lose, autopilot.
-- `game/src/render.js` — the DOM view: board, HUD, ink bar, rules panel, overlays.
+- `game/src/board.js` — board building (hidden words planted on winding paths, 2 golden
+  cells per board), adjacency and trace checks.
+- `game/src/game.js` — the rules: ink, scoring, combos, golden letters, the Inkwell
+  meter, win/lose, autopilot.
+- `game/src/render.js` — the DOM view: board, HUD, ink bar, Inkwell meter, trace
+  preview, rules panel, overlays.
 - `game/src/input.js` — mouse drag tracing and keyboard controls.
 - `game/src/shots.js` — the four screenshot scenes, played by the real rules.
 - `game/src/main.js` — boot, screens, shot mode (`?shot=start|play|word|end&seed=N`).

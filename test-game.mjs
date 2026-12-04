@@ -1,6 +1,7 @@
 // Logic tests for INKWELL: run with `node test-game.mjs` from the entry root. Imports the
 // same pure game module the browser runs; no DOM needed.
-import { createGame, submitPath, shuffleBoard, nextBoard, findWordOnBoard, autopilotStep, checkPath, paintedCount, PHASE_PLAY, PHASE_OVER } from './game/src/game.js';
+import { createGame, submitPath, shuffleBoard, nextBoard, findWordOnBoard, autopilotStep, checkPath, paintedCount, previewTrace, PHASE_PLAY, PHASE_OVER } from './game/src/game.js';
+import { GOLDEN_COUNT, GOLDEN_POINTS } from './game/src/config.js';
 import { PLAYABLE_WORDS, isWord } from './game/src/words.js';
 import { pathWord } from './game/src/board.js';
 
@@ -28,7 +29,9 @@ const g = createGame(7);
 check('game starts in play phase on board 1', g.phase === PHASE_PLAY && g.levelIndex === 0);
 check('game starts with 30 ink', g.ink === 30);
 check('board has 25 letters', g.letters.length === 25 && g.letters.every((ch) => /^[a-z]$/.test(ch)));
-check('board plants 3 words', g.planted.length === 3, `got ${g.planted.length}`);
+check('board plants 2 golden cells', g.golden.length === GOLDEN_COUNT, `got ${g.golden.length}`);
+check('golden cells are never on a planted-word path start', g.golden.every((c) => !g.planted.some((p) => p.path[0] === c)));
+check('golden cells are distinct board cells', new Set(g.golden).size === g.golden.length && g.golden.every((c) => c >= 0 && c < 25));
 for (const p of g.planted) {
   check(`planted word "${p.word}" spells on its path`, pathWord(g.letters, p.path) === p.word);
 }
@@ -46,7 +49,8 @@ const res = submitPath(g, planted.path);
 check('planted word accepted', res.ok === true, res.message);
 check('planted letters painted', planted.path.every((c) => g.painted[c]));
 check('ink charged 1 per fresh letter', g.ink === inkBefore - planted.path.length + res.refund, `ink ${g.ink}`);
-check('score is 10 per fresh letter x combo 1', g.score === planted.path.length * 10, `score ${g.score}`);
+const expectedBase = planted.path.reduce((s, c) => s + (g.golden.includes(c) ? GOLDEN_POINTS : 10), 0);
+check('score is 10 per fresh letter x combo 1 (20 for gold)', g.score === expectedBase, `score ${g.score} expected ${expectedBase}`);
 check('combo is 1 after first word', g.combo === 1);
 check('word recorded in found list', g.found.includes(planted.word));
 
@@ -90,10 +94,92 @@ check('shuffle succeeds', sh.ok === true, sh.message);
 check('shuffle costs 3 ink', g3.ink === ink3 - 3, `ink ${g3.ink}`);
 check('shuffle keeps painted letters', g3.painted.every((v, i) => v === paintedBefore[i]));
 
-// Full game by autopilot: reaches an end (win or out of ink) without crashing
+// Golden letters: a word through a golden cell scores 20 for it and refunds +1 ink
+let goldCase = null;
+for (const seed of [7, 11, 3, 21, 42, 99, 5, 13, 17, 23]) {
+  const gg = createGame(seed);
+  const hit = gg.planted.find((p) => p.path.some((c) => gg.golden.includes(c)));
+  if (hit) { goldCase = { game: gg, planted: hit }; break; }
+}
+check('some seed plants a word through a golden cell', goldCase !== null);
+if (goldCase) {
+  const { game: gg, planted: gp } = goldCase;
+  const goldFresh = gp.path.filter((c) => gg.golden.includes(c) && !gg.painted[c]).length;
+  const inkG = gg.ink;
+  const rg = submitPath(gg, gp.path);
+  const expectBase = gp.path.reduce((s, c) => s + (gg.golden.includes(c) ? GOLDEN_POINTS : 10), 0);
+  check('golden fresh letter scores 20', rg.ok === true && gg.score === expectBase, `score ${gg.score} expected ${expectBase}`);
+  check('golden letter refunds +1 ink each', gg.lastGold === goldFresh && gg.ink === inkG - gp.path.length + rg.refund, `ink ${gg.ink} gold ${gg.lastGold}`);
+  check('golden word still paints its cells', gp.path.every((c) => gg.painted[c]));
+  check('golden feedback names the gold', gg.feedback.includes('GOLDEN'), gg.feedback);
+}
+
+// previewTrace: fresh count, ink cost and refund before submitting
+const gPrev = createGame(7);
+const pPrev = gPrev.planted[0];
+const pv = previewTrace(gPrev, pPrev.path);
+check('previewTrace counts fresh letters and ink cost', pv.fresh === pPrev.path.length && pv.cost === pPrev.path.length, JSON.stringify(pv));
+check('previewTrace refund matches submit refund', (() => {
+  const r = submitPath(gPrev, pPrev.path);
+  return r.ok && r.refund === pv.refund;
+})());
+
+// The Inkwell meter: fills 1 per fresh letter, overflows +5 ink at 10
+const gWell = createGame(11);
+gWell.well = 9;
+const pWell = findWordOnBoard(gWell);
+let wellFired = false;
+if (pWell) {
+  const freshW = pWell.filter((c) => !gWell.painted[c]).length;
+  const inkW = gWell.ink;
+  const rW = submitPath(gWell, pWell);
+  wellFired = rW.ok && rW.wellBonus === 5 && gWell.well === 9 + freshW - 10;
+  check('well overflows +5 ink at 10', wellFired, `well ${gWell.well} bonus ${rW.wellBonus}`);
+  check('well overflow is capped by MAX_INK 40', gWell.ink <= 40 && gWell.ink === Math.min(40, inkW - freshW + rW.refund + 5), `ink ${gWell.ink}`);
+  check('well overflow feedback says so', gWell.feedback.includes('WELL OVERFLOWS +5 INK'), gWell.feedback);
+} else {
+  check('well overflow case has a word to play', false);
+}
+// The well also fills by playing: autopilot eventually overflows it in a real game
+const gWell2 = createGame(7);
+let overflowed = false;
+for (let i = 0; i < 40 && gWell2.phase === PHASE_PLAY; i += 1) {
+  const p = findWordOnBoard(gWell2);
+  if (!p) break;
+  const r = submitPath(gWell2, p);
+  if (r.ok && r.wellBonus === 5) { overflowed = true; break; }
+  if (gWell2.phase !== PHASE_PLAY) break;
+}
+check('autopilot play overflows the well within 40 steps', overflowed);
+
+// Shuffle keeps golden cells golden: gold indices and their letters never move
+const gGold = createGame(3);
+const goldBefore = gGold.golden.slice();
+const goldLetters = goldBefore.map((c) => gGold.letters[c]);
+const pGold = findWordOnBoard(gGold);
+submitPath(gGold, pGold);
+shuffleBoard(gGold);
+check('shuffle keeps the same golden cells', JSON.stringify(gGold.golden) === JSON.stringify(goldBefore));
+check('shuffle keeps golden letters in place', goldBefore.every((c, i) => gGold.letters[c] === goldLetters[i]));
+
+// Soft-lock guard: a game that runs down to one unpainted letter with 1 ink and no
+// word through it ends as a loss instead of leaving the player with no legal move.
+const gStuck = createGame(7);
+let stuckSteps = 0;
+while (gStuck.phase === PHASE_PLAY && stuckSteps < 300) {
+  autopilotStep(gStuck);
+  stuckSteps += 1;
+  if (gStuck.phase === 'board-clear') nextBoard(gStuck);
+}
+check('soft-locked game ends instead of stalling', gStuck.phase === PHASE_OVER, `phase ${gStuck.phase} after ${stuckSteps} steps`);
+check('soft-lock loss names the missing shuffle ink', gStuck.won === false && /not enough to shuffle/i.test(gStuck.feedback), gStuck.feedback);
+
+// Full game by autopilot: reaches an end (win or out of ink) without crashing. The gold
+// and well refunds make the ink economy generous, so the autopilot plays far more words
+// than in v1 — give it a 2000-step cap (the pruned search keeps this fast).
 const g4 = createGame(7);
 let steps = 0;
-while (g4.phase === PHASE_PLAY && steps < 500) {
+while (g4.phase === PHASE_PLAY && steps < 2000) {
   autopilotStep(g4);
   steps += 1;
   if (g4.phase === 'board-clear') nextBoard(g4);
