@@ -1,7 +1,7 @@
 // Logic tests for INKWELL: run with `node test-game.mjs` from the entry root. Imports the
 // same pure game module the browser runs; no DOM needed.
-import { createGame, submitPath, shuffleBoard, nextBoard, findWordOnBoard, autopilotStep, checkPath, paintedCount, previewTrace, PHASE_PLAY, PHASE_OVER } from './game/src/game.js';
-import { BLOT_COUNT, BLOT_POINTS, GOLDEN_COUNT, GOLDEN_POINTS } from './game/src/config.js';
+import { createGame, submitPath, shuffleBoard, nextBoard, findWordOnBoard, autopilotStep, checkPath, paintedCount, previewTrace, PHASE_PLAY, PHASE_OVER, restartGame } from './game/src/game.js';
+import { BLOT_COUNT, BLOT_POINTS, GOLDEN_COUNT, GOLDEN_POINTS, TARGET_BONUS_INK, TARGET_BONUS_POINTS } from './game/src/config.js';
 import { PLAYABLE_WORDS, isWord } from './game/src/words.js';
 import { pathWord } from './game/src/board.js';
 
@@ -15,6 +15,14 @@ function check(name, cond, extra = '') {
     fail += 1;
     console.log(`FAIL ${name} ${extra}`);
   }
+}
+
+/** Target bonus owed when `word` is the board's target word, else 0. */
+function targetPoints(game, word) {
+  return game.target && word === game.target.word ? TARGET_BONUS_POINTS : 0;
+}
+function targetInk(game, word) {
+  return game.target && word === game.target.word ? TARGET_BONUS_INK : 0;
 }
 
 // Dictionary sanity
@@ -53,9 +61,9 @@ const pv0 = previewTrace(g, planted.path);
 const res = submitPath(g, planted.path);
 check('planted word accepted', res.ok === true, res.message);
 check('planted letters painted', planted.path.every((c) => g.painted[c]));
-check('ink charged 1 per fresh letter (+1 per blot)', g.ink === inkBefore - pv0.cost + res.refund, `ink ${g.ink} cost ${pv0.cost}`);
+check('ink charged 1 per fresh letter (+1 per blot, -3 back for a target word)', g.ink === inkBefore - pv0.cost + res.refund + targetInk(g, planted.word), `ink ${g.ink} cost ${pv0.cost}`);
 const expectedBase = planted.path.reduce((s, c) => s + (g.golden.includes(c) ? GOLDEN_POINTS : g.blots.includes(c) ? BLOT_POINTS : 10), 0);
-check('score is 10 per fresh letter x combo 1 (20 for gold, 25 for blot)', g.score === expectedBase, `score ${g.score} expected ${expectedBase}`);
+check('score is 10 per fresh letter x combo 1 (20 for gold, 25 for blot, +50 for a target word)', g.score === expectedBase + targetPoints(g, planted.word), `score ${g.score} expected ${expectedBase}`);
 check('combo is 1 after first word', g.combo === 1);
 check('word recorded in found list', g.found.includes(planted.word));
 
@@ -114,8 +122,8 @@ if (goldCase) {
   const inkG = gg.ink;
   const rg = submitPath(gg, gp.path);
   const expectBase = gp.path.reduce((s, c) => s + (gg.golden.includes(c) ? GOLDEN_POINTS : gg.blots.includes(c) ? BLOT_POINTS : 10), 0);
-  check('golden fresh letter scores 20', rg.ok === true && gg.score === expectBase, `score ${gg.score} expected ${expectBase}`);
-  check('golden letter refunds +1 ink each', gg.lastGold === goldFresh && gg.ink === inkG - (gp.path.length + blotFreshG) + rg.refund, `ink ${gg.ink} gold ${gg.lastGold}`);
+  check('golden fresh letter scores 20', rg.ok === true && gg.score === expectBase + targetPoints(gg, gp.word), `score ${gg.score} expected ${expectBase}`);
+  check('golden letter refunds +1 ink each', gg.lastGold === goldFresh && gg.ink === inkG - (gp.path.length + blotFreshG) + rg.refund + targetInk(gg, gp.word), `ink ${gg.ink} gold ${gg.lastGold}`);
   check('golden word still paints its cells', gp.path.every((c) => gg.painted[c]));
   check('golden feedback names the gold', gg.feedback.includes('GOLDEN'), gg.feedback);
 }
@@ -134,8 +142,8 @@ if (blotCase) {
   const inkB = gb.ink;
   const rb = submitPath(gb, bp.path);
   const expectBaseB = bp.path.reduce((s, c) => s + (gb.golden.includes(c) ? GOLDEN_POINTS : gb.blots.includes(c) ? BLOT_POINTS : 10), 0);
-  check('blot fresh letter scores 25', rb.ok === true && gb.score === expectBaseB, `score ${gb.score} expected ${expectBaseB}`);
-  check('blot letter costs 2 ink', gb.lastBlot === blotFresh && gb.ink === inkB - (bp.path.length + blotFresh) + rb.refund, `ink ${gb.ink} blot ${gb.lastBlot}`);
+  check('blot fresh letter scores 25', rb.ok === true && gb.score === expectBaseB + targetPoints(gb, bp.word), `score ${gb.score} expected ${expectBaseB}`);
+  check('blot letter costs 2 ink', gb.lastBlot === blotFresh && gb.ink === inkB - (bp.path.length + blotFresh) + rb.refund + targetInk(gb, bp.word), `ink ${gb.ink} blot ${gb.lastBlot}`);
   check('blot word still paints its cells', bp.path.every((c) => gb.painted[c]));
   check('blot feedback names the blot', gb.feedback.includes('BLOT'), gb.feedback);
   check('blots painted counter counts the blot', gb.blotsPainted === blotFresh, `blotsPainted ${gb.blotsPainted}`);
@@ -147,7 +155,7 @@ if (blotCase) {
   const rbW = submitPath(gbWell, bp.path);
   const wellTotal = 8 + bp.path.length + blotFreshW;
   check('blot fills the well by 2 (overflow at 10)', rbW.ok === true && rbW.wellBonus === 5 && gbWell.well === wellTotal - 10, `well ${gbWell.well} bonus ${rbW.wellBonus} total ${wellTotal}`);
-  check('blot well overflow ink math', gbWell.ink === Math.min(40, inkBW - (bp.path.length + blotFreshW) + rbW.refund + 5), `ink ${gbWell.ink}`);
+  check('blot well overflow ink math', gbWell.ink === Math.min(40, inkBW - (bp.path.length + blotFreshW) + rbW.refund + 5 + targetInk(gbWell, bp.word)), `ink ${gbWell.ink}`);
 }
 
 // previewTrace: fresh count, ink cost and refund before submitting
@@ -167,13 +175,14 @@ gWell.well = 9;
 const pWell = findWordOnBoard(gWell);
 let wellFired = false;
 if (pWell) {
+  const wordW = pathWord(gWell.letters, pWell);
   const freshW = pWell.filter((c) => !gWell.painted[c]).length;
   const blotW = pWell.filter((c) => !gWell.painted[c] && gWell.blots.includes(c)).length;
   const inkW = gWell.ink;
   const rW = submitPath(gWell, pWell);
   wellFired = rW.ok && rW.wellBonus === 5 && gWell.well === 9 + freshW + blotW - 10;
   check('well overflows +5 ink at 10', wellFired, `well ${gWell.well} bonus ${rW.wellBonus}`);
-  check('well overflow is capped by MAX_INK 40', gWell.ink <= 40 && gWell.ink === Math.min(40, inkW - (freshW + blotW) + rW.refund + 5), `ink ${gWell.ink}`);
+  check('well overflow is capped by MAX_INK 40', gWell.ink <= 40 && gWell.ink === Math.min(40, inkW - (freshW + blotW) + rW.refund + 5 + targetInk(gWell, wordW)), `ink ${gWell.ink}`);
   check('well overflow feedback says so', gWell.feedback.includes('WELL OVERFLOWS +5 INK'), gWell.feedback);
 } else {
   check('well overflow case has a word to play', false);
@@ -201,6 +210,33 @@ shuffleBoard(gGold);
 check('shuffle keeps the same golden cells', JSON.stringify(gGold.golden) === JSON.stringify(goldBefore));
 check('shuffle keeps golden letters in place', goldBefore.every((c, i) => gGold.letters[c] === goldLetters[i]));
 check('shuffle keeps the same blot cells (blots are positional)', JSON.stringify(gGold.blots) === JSON.stringify(blotBefore));
+
+// Target word: one planted word per board, worth +50 points and +3 ink
+const gT = createGame(7);
+check('board plants a target word from the planted words', gT.target !== null && gT.planted.some((p) => p.word === gT.target.word), JSON.stringify(gT.target));
+check('target word is the longest planted word', gT.target !== null && gT.target.word.length === Math.max(...gT.planted.map((p) => p.word.length)), gT.target ? gT.target.word : 'none');
+const targetEntry = gT.planted.find((p) => p.word === gT.target.word);
+check('target word spells on its planted path', targetEntry !== undefined && pathWord(gT.letters, targetEntry.path) === gT.target.word);
+if (targetEntry) {
+  const gT2 = createGame(7);
+  const inkT = gT2.ink;
+  const pvT = previewTrace(gT2, targetEntry.path);
+  check('previewTrace flags the target word', pvT.isTarget === true, JSON.stringify(pvT));
+  const otherPath = gT2.planted.find((p) => p.word !== gT2.target.word);
+  if (otherPath) {
+    check('previewTrace does not flag a non-target word', previewTrace(gT2, otherPath.path).isTarget === false);
+  }
+  const baseT = targetEntry.path.reduce((s, c) => s + (gT2.golden.includes(c) ? GOLDEN_POINTS : gT2.blots.includes(c) ? BLOT_POINTS : 10), 0);
+  const rT = submitPath(gT2, targetEntry.path);
+  check('target word scores +50 on top of its own score', rT.ok === true && rT.target === true && gT2.score === baseT + TARGET_BONUS_POINTS, `score ${gT2.score} base ${baseT}`);
+  check('target word refunds +3 ink', gT2.ink === inkT - pvT.cost + rT.refund + TARGET_BONUS_INK, `ink ${gT2.ink}`);
+  check('target word feedback names the target', gT2.feedback.includes('TARGET WORD'), gT2.feedback);
+  check('targets found counts the hit', gT2.targetsFound === 1 && gT2.lastTarget === true, `targetsFound ${gT2.targetsFound}`);
+  const rT2 = submitPath(gT2, targetEntry.path);
+  check('target word counts only once (repeat is a miss)', rT2.ok === false && gT2.targetsFound === 1, rT2.message);
+  restartGame(gT2);
+  check('restart resets targets found', gT2.targetsFound === 0 && gT2.target !== null, `targetsFound ${gT2.targetsFound}`);
+}
 
 // Soft-lock guard: a game that runs down to one unpainted letter with 1 ink and no
 // word through it ends as a loss instead of leaving the player with no legal move.
@@ -240,6 +276,21 @@ for (const seed of [7, 11, 3, 21, 42, 99, 5, 13]) {
   if (gg.phase === PHASE_OVER) break;
 }
 check('autopilot clears at least one board on some seed', wonOnce);
+
+// The autopilot can win all three boards: the target bonus only helps the ink economy,
+// so a seed that won in v3 still wins in v4 — a full win is the end screenshot's story.
+let wonFull = false;
+for (const seed of [95, 25, 49, 70, 81]) {
+  const gg = createGame(seed);
+  let s = 0;
+  while (gg.phase !== PHASE_OVER && s < 900) {
+    if (gg.phase === 'board-clear') { nextBoard(gg); continue; }
+    if (!autopilotStep(gg)) break;
+    s += 1;
+  }
+  if (gg.phase === PHASE_OVER && gg.won) { wonFull = true; console.log(`  full win on seed ${seed}: score=${gg.totalScore} words=${gg.wordsPlayed} targets=${gg.targetsFound}`); break; }
+}
+check('autopilot wins all three boards on some seed', wonFull);
 
 // Losing: spending the last ink on a 3-letter word (no refund, no gold, no blot) ends the game
 let lastInkCase = null;

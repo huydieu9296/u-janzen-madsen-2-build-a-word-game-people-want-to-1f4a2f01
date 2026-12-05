@@ -1,6 +1,6 @@
 // The game itself, with no DOM in it: boards, ink, scoring and win/lose. The browser loop and
 // the screenshot autopilot both drive this same state, so a test can play a whole game here.
-import { BLOT_POINTS, BOARD_CELLS, GOLDEN_INK, GOLDEN_POINTS, LEVELS, MIN_WORD, POINTS_FRESH, POINTS_PAINTED, SHUFFLE_COST, WELL_BONUS_INK, WELL_FULL, WELL_PER_LETTER, inkRefundFor } from './config.js';
+import { BLOT_POINTS, BOARD_CELLS, GOLDEN_INK, GOLDEN_POINTS, LEVELS, MIN_WORD, POINTS_FRESH, POINTS_PAINTED, SHUFFLE_COST, TARGET_BONUS_INK, TARGET_BONUS_POINTS, WELL_BONUS_INK, WELL_FULL, WELL_PER_LETTER, inkRefundFor } from './config.js';
 import { buildBoard, cellsAdjacent, neighbours, pathWord, shuffleUnpainted } from './board.js';
 import { WORD_SET, isWord } from './words.js';
 import { createRandom } from './random.js';
@@ -25,6 +25,9 @@ export function createGame(seed) {
     golden: [],
     blots: [],
     blotsPainted: 0,
+    target: null,
+    targetsFound: 0,
+    lastTarget: false,
     well: 0,
     ink: LEVELS[0].ink,
     inkStart: LEVELS[0].ink,
@@ -60,6 +63,8 @@ export function startBoard(game, levelIndex) {
   game.planted = built.planted;
   game.golden = built.golden;
   game.blots = built.blots;
+  game.target = built.target;
+  game.lastTarget = false;
   game.well = 0;
   game.painted = new Array(BOARD_CELLS).fill(false);
   game.ink = level.ink;
@@ -101,7 +106,9 @@ export function checkPath(path) {
  * (and what they cost in ink), how much ink it refunds (length refund + golden letters)
  * and where the Inkwell meter would land. A fresh blot letter costs 1 extra ink and
  * fills the well by 1 extra, so the cost is fresh + blotFresh and the well lands at
- * well + fresh + blotFresh. Used by the trace preview line and the tests.
+ * well + fresh + blotFresh. `isTarget` says whether the traced word is this board's
+ * target word — the trace preview names it before the player commits. Used by the
+ * trace preview line and the tests.
  */
 export function previewTrace(game, path) {
   const word = pathWord(game.letters, path).toLowerCase();
@@ -119,6 +126,7 @@ export function previewTrace(game, path) {
     refund,
     wellAfter,
     wellBonus: wellAfter >= WELL_FULL ? WELL_BONUS_INK : 0,
+    isTarget: game.target !== null && word === game.target.word,
   };
 }
 
@@ -126,9 +134,10 @@ export function previewTrace(game, path) {
  * Submit a traced path. A valid new word paints its fresh letters (1 ink each, 2 for a
  * fresh blot letter), refunds ink for long words, scores fresh letters at 10 and painted
  * ones at 5, times the combo. A golden fresh letter scores 20 and refunds +1 ink. A
- * fresh blot letter scores 25 and fills the Inkwell by 2. Each painted fresh letter
- * fills the Inkwell meter by 1 (2 for a blot); at 10 the well overflows for +5 ink.
- * A miss breaks the combo. Returns what happened, for the feedback line.
+ * fresh blot letter scores 25 and fills the Inkwell by 2. Spelling the board's target
+ * word pays a flat +50 points and +3 ink on top of the word's own score. Each painted
+ * fresh letter fills the Inkwell meter by 1 (2 for a blot); at 10 the well overflows
+ * for +5 ink. A miss breaks the combo. Returns what happened, for the feedback line.
  */
 export function submitPath(game, path) {
   if (game.phase !== PHASE_PLAY) return { ok: false, message: 'Start a game first.' };
@@ -143,6 +152,7 @@ export function submitPath(game, path) {
   if (preview.cost > game.ink) return miss(game, `Not enough ink — "${word.toUpperCase()}" needs ${preview.cost} ink.`);
   const refund = preview.refund;
   const goldFresh = preview.goldFresh;
+  const targetHit = preview.isTarget;
   game.combo += 1;
   game.bestCombo = Math.max(game.bestCombo, game.combo);
   const mult = Math.min(game.combo, 5);
@@ -152,7 +162,7 @@ export function submitPath(game, path) {
     if (game.blots.includes(cell)) return sum + BLOT_POINTS;
     return sum + POINTS_FRESH;
   }, 0);
-  const points = base * mult;
+  const points = base * mult + (targetHit ? TARGET_BONUS_POINTS : 0);
   path.forEach((cell) => {
     game.painted[cell] = true;
   });
@@ -164,7 +174,7 @@ export function submitPath(game, path) {
     game.well -= WELL_FULL;
     wellBonus = WELL_BONUS_INK;
   }
-  game.ink = Math.min(MAX_INK, game.ink - preview.cost + refund + wellBonus);
+  game.ink = Math.min(MAX_INK, game.ink - preview.cost + refund + wellBonus + (targetHit ? TARGET_BONUS_INK : 0));
   game.score += points;
   game.totalScore += points;
   game.wordsPlayed += 1;
@@ -176,38 +186,41 @@ export function submitPath(game, path) {
   game.lastGold = goldFresh;
   game.lastBlot = blotFresh;
   game.blotsPainted += blotFresh;
+  game.lastTarget = targetHit;
+  if (targetHit) game.targetsFound += 1;
   game.lastWellBonus = wellBonus;
+  const targetText = targetHit ? ` 🎯 TARGET WORD! +${TARGET_BONUS_POINTS} pts, +${TARGET_BONUS_INK} ink!` : '';
   const painted = paintedCount(game);
   if (painted === BOARD_CELLS) {
     game.score += BOARD_CLEAR_BONUS;
     game.totalScore += BOARD_CLEAR_BONUS;
     if (game.levelIndex + 1 < LEVELS.length) {
       game.phase = PHASE_BOARD_CLEAR;
-      game.feedback = `Board painted! +${BOARD_CLEAR_BONUS} bonus. ${word.toUpperCase()} scored ${points}.`;
+      game.feedback = `Board painted! +${BOARD_CLEAR_BONUS} bonus. ${word.toUpperCase()} scored ${points}.${targetText}`;
       game.feedbackKind = 'win';
     } else {
       game.phase = PHASE_OVER;
       game.won = true;
-      game.feedback = `You painted every board! ${word.toUpperCase()} scored ${points}.`;
+      game.feedback = `You painted every board! ${word.toUpperCase()} scored ${points}.${targetText}`;
       game.feedbackKind = 'win';
     }
-    return { ok: true, word, points, refund, fresh, blot: blotFresh, message: game.feedback };
+    return { ok: true, word, points, refund, fresh, blot: blotFresh, target: targetHit, message: game.feedback };
   }
   if (game.ink <= 0) {
     game.phase = PHASE_OVER;
     game.won = false;
-    game.feedback = `Out of ink with ${BOARD_CELLS - painted} letters left. ${word.toUpperCase()} scored ${points}.`;
+    game.feedback = `Out of ink with ${BOARD_CELLS - painted} letters left. ${word.toUpperCase()} scored ${points}.${targetText}`;
     game.feedbackKind = 'lose';
-    return { ok: true, word, points, refund, fresh, blot: blotFresh, message: game.feedback };
+    return { ok: true, word, points, refund, fresh, blot: blotFresh, target: targetHit, message: game.feedback };
   }
   const refundText = refund > 0 ? ` INK REFUND +${refund}!` : '';
   const goldText = goldFresh > 0 ? ` GOLDEN ✦ x${goldFresh} (+${goldFresh} ink)!` : '';
   const blotText = blotFresh > 0 ? ` INK BLOT 💧 x${blotFresh}!` : '';
   const wellText = wellBonus > 0 ? ` THE WELL OVERFLOWS +${wellBonus} INK!` : '';
-  game.feedback = `"${word.toUpperCase()}" +${points} points (combo x${mult}).${refundText}${goldText}${blotText}${wellText} ${painted}/25 painted.`;
+  game.feedback = `"${word.toUpperCase()}" +${points} points (combo x${mult}).${refundText}${goldText}${blotText}${targetText}${wellText} ${painted}/25 painted.`;
   game.feedbackKind = 'win';
   checkStuck(game);
-  return { ok: true, word, points, refund, fresh, gold: goldFresh, blot: blotFresh, wellBonus, message: game.feedback };
+  return { ok: true, word, points, refund, fresh, gold: goldFresh, blot: blotFresh, target: targetHit, wellBonus, message: game.feedback };
 }
 
 /**
@@ -262,6 +275,7 @@ export function restartGame(game) {
   game.wordsPlayed = 0;
   game.bestCombo = 0;
   game.blotsPainted = 0;
+  game.targetsFound = 0;
   startBoard(game, 0);
 }
 

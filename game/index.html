@@ -62,21 +62,22 @@
   .actions button:hover, .card button:hover { background: #457b9d; }
   #btnSubmit { background: #2a9d8f; }
   #btnSubmit:hover { background: #1f7a6e; }
-  .rules, .found { background: #fffdf4; border: 2px solid #1d3557; border-radius: 12px; padding: 10px 14px; margin-top: 12px; }
-  .rules h3, .found h3 { margin: 0 0 6px; font-size: 18px; }
+  .rules, .found, .target { background: #fffdf4; border: 2px solid #1d3557; border-radius: 12px; padding: 10px 14px; margin-top: 12px; }
+  .rules h3, .found h3, .target h3 { margin: 0 0 6px; font-size: 18px; }
   .rules ul { margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.45; }
   .foundlist { margin: 0; font-size: 17px; line-height: 1.5; word-spacing: 2px; }
+  .targetline { margin: 0; font-size: 17px; line-height: 1.5; letter-spacing: 2px; }
   .overlay { display: none; position: fixed; inset: 0; background: rgba(29, 53, 87, .72);
     align-items: center; justify-content: center; padding: 20px; z-index: 10; }
   .overlay.show { display: flex; }
   .card { background: #f6efdd; border: 4px solid #1d3557; border-radius: 16px; max-width: 640px; width: 100%;
-    max-height: 92vh; overflow: auto; padding: 18px 26px 22px; }
-  .card h2 { margin: 0 0 4px; font-size: 32px; }
-  .card .tagline { font-size: 19px; font-weight: 700; color: #1f7a6e; margin: 4px 0 10px; }
-  .card ol { font-size: 17px; line-height: 1.5; padding-left: 22px; }
-  .card ol li { margin-bottom: 6px; }
-  .card .controls { font-size: 16px; background: #fffdf4; border: 2px solid #1d3557; border-radius: 8px; padding: 8px 12px; }
-  .card .big { display: block; margin: 14px auto 6px; font-size: 20px; padding: 12px 26px; background: #2a9d8f; }
+    max-height: 94vh; overflow: auto; padding: 12px 22px 12px; }
+  .card h2 { margin: 0 0 4px; font-size: 28px; }
+  .card .tagline { font-size: 18px; font-weight: 700; color: #1f7a6e; margin: 4px 0 6px; }
+  .card ol { font-size: 15px; line-height: 1.45; padding-left: 22px; }
+  .card ol li { margin-bottom: 3px; }
+  .card .controls { font-size: 15px; background: #fffdf4; border: 2px solid #1d3557; border-radius: 8px; padding: 5px 12px; }
+  .card .big { display: block; margin: 8px auto 4px; font-size: 19px; padding: 10px 24px; background: #2a9d8f; }
   .card .fine { text-align: center; color: #6b7a90; font-size: 14px; }
   .card .bigscore { font-size: 34px; font-weight: 800; text-align: center; margin: 8px 0; }
   .card p { font-size: 17px; line-height: 1.45; }

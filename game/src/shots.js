@@ -114,12 +114,15 @@ export function stageShot(name, game) {
     return { screen: SCREEN_PLAY, trace: stagedTrace(game), best: 0 };
   }
   if (name === 'word') {
-    // The money shot: the last word submitted used an ink blot, a golden letter or
-    // overflowed the well, so the feedback line shows INK BLOT / GOLDEN / THE WELL
-    // OVERFLOWS, and the staged trace runs through a blot cell. Fall back to the old
-    // refund+combo condition so the scene never comes back empty.
-    playUntil(game, (g) => (g.lastBlot > 0 || g.lastGold > 0 || g.lastWellBonus > 0) && g.wordsPlayed >= 3, 80);
-    if (!(game.lastBlot > 0 || game.lastGold > 0 || game.lastWellBonus > 0)) {
+    // The money shot: prefer a last word that hit the target word or ran through an
+    // ink blot, so the feedback line shows TARGET WORD or INK BLOT; then a golden
+    // letter or a well overflow; then the old refund+combo fallback, so the scene
+    // never comes back empty. The staged trace runs through a blot cell.
+    playUntil(game, (g) => (g.lastTarget || g.lastBlot > 0) && g.wordsPlayed >= 3, 80);
+    if (!(game.lastTarget || game.lastBlot > 0)) {
+      playUntil(game, (g) => (g.lastGold > 0 || g.lastWellBonus > 0) && g.wordsPlayed >= 3, 80);
+    }
+    if (!(game.lastTarget || game.lastBlot > 0 || game.lastGold > 0 || game.lastWellBonus > 0)) {
       playUntil(game, (g) => g.lastRefund > 0 && g.combo >= 3 && g.wordsPlayed >= 3, 80);
     }
     return { screen: SCREEN_PLAY, trace: stagedBlotTrace(game), best: 0 };

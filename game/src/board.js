@@ -66,8 +66,11 @@ export function pathWord(letters, path) {
  * golden letter is always a bonus you hunt for, not a freebie on the obvious path. Two ink
  * blots are planted after the gold, never on a golden cell and never on a planted-word path
  * start. A blot is a property of the CELL, not the letter: after a shuffle the blot stays
- * where it was, whatever letter lands there.
- * Returns { letters, planted, golden, blots }.
+ * where it was, whatever letter lands there. The target word is the longest planted word —
+ * the board's bounty, spelled for +50 points and +3 ink — so every board has one word
+ * worth hunting on purpose instead of only painting the cheapest letters.
+ * Returns { letters, planted, golden, blots, target } where target is
+ * { word, path } or null when no word was planted.
  */
 export function buildBoard(random, vowelTarget) {
   const letters = new Array(BOARD_CELLS).fill('');
@@ -113,7 +116,10 @@ export function buildBoard(random, vowelTarget) {
     if (blots.length >= BLOT_COUNT) break;
     blots.push(cell);
   }
-  return { letters, planted, golden, blots };
+  // Pick the target word: the longest planted word (5-6 letters when one exists).
+  const targetEntry = planted.slice().sort((a, b) => b.word.length - a.word.length)[0] ?? null;
+  const target = targetEntry ? { word: targetEntry.word, path: targetEntry.path } : null;
+  return { letters, planted, golden, blots, target };
 }
 
 /**

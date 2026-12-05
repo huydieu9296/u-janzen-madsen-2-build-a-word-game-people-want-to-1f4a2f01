@@ -35,6 +35,12 @@ export const BLOT_POINTS = 25;
 export const BLOT_COST = 2;
 export const BLOT_WELL = 2;
 
+/** The target word: one planted word per board. Spelling it pays a flat bonus on top
+ * of the word's own score — +50 points and +3 ink — so every board has a bounty
+ * worth hunting instead of only painting the cheapest letters. */
+export const TARGET_BONUS_POINTS = 50;
+export const TARGET_BONUS_INK = 3;
+
 /** The Inkwell meter: each painted fresh letter adds 1; at 10 it overflows +5 ink. */
 export const WELL_PER_LETTER = 1;
 export const WELL_FULL = 10;
