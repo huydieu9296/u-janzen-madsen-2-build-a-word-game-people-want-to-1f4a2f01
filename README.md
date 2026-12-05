@@ -25,7 +25,8 @@ back with long words, and run dry before the board is full and the game ends.
 - **Ink blots** — each board hides **2 ink blots** (💧): a fresh blot letter costs
   **2 ink** but scores **25 points** and fills the **Inkwell** by **2**. Route through
   them for big points — or around them when ink is low! Blots live on cells, not
-  letters, so a shuffle never moves a blot.
+  letters, so a shuffle never moves a blot. A painted blot letter is free like any
+  painted letter (5 pts).
 - **The Inkwell** — every fresh letter you paint fills the well by **1** (2 for a blot
   letter). At **10** the well overflows for **+5 ink**. The well meter sits in the HUD
   next to the ink bar.
