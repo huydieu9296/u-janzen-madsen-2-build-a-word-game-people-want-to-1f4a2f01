@@ -27,6 +27,14 @@ export const GOLDEN_COUNT = 2;
 export const GOLDEN_POINTS = 20;
 export const GOLDEN_INK = 1;
 
+/** Ink blots: 2 per board. A fresh blot letter costs 2 ink (instead of 1), scores 25
+ * points (instead of 10) and fills the Inkwell by 2 (instead of 1). A painted blot
+ * letter is free like any painted letter (5 pts). */
+export const BLOT_COUNT = 2;
+export const BLOT_POINTS = 25;
+export const BLOT_COST = 2;
+export const BLOT_WELL = 2;
+
 /** The Inkwell meter: each painted fresh letter adds 1; at 10 it overflows +5 ink. */
 export const WELL_PER_LETTER = 1;
 export const WELL_FULL = 10;

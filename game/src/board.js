@@ -1,7 +1,7 @@
 // The 5x5 letter board: how it is built, how cells touch, and how a traced path is checked.
 // A board always hides a few real words, planted along winding paths, so a careful player
 // (and the screenshot autopilot) can always find something to spell.
-import { BOARD_CELLS, BOARD_SIZE, GOLDEN_COUNT } from './config.js';
+import { BLOT_COUNT, BOARD_CELLS, BOARD_SIZE, GOLDEN_COUNT } from './config.js';
 import { PLAYABLE_WORDS } from './words.js';
 import { randomInt, shuffled } from './random.js';
 
@@ -63,8 +63,11 @@ export function pathWord(letters, path) {
  * Build a board for a level: plant 3 hidden words (4 to 6 letters) along winding paths, then
  * fill the rest with frequent letters, topped up to the level's vowel target so words stay
  * spellable. Two golden cells are planted last, never on a planted-word path start, so a
- * golden letter is always a bonus you hunt for, not a freebie on the obvious path.
- * Returns { letters, planted, golden }.
+ * golden letter is always a bonus you hunt for, not a freebie on the obvious path. Two ink
+ * blots are planted after the gold, never on a golden cell and never on a planted-word path
+ * start. A blot is a property of the CELL, not the letter: after a shuffle the blot stays
+ * where it was, whatever letter lands there.
+ * Returns { letters, planted, golden, blots }.
  */
 export function buildBoard(random, vowelTarget) {
   const letters = new Array(BOARD_CELLS).fill('');
@@ -103,13 +106,21 @@ export function buildBoard(random, vowelTarget) {
     if (golden.length >= GOLDEN_COUNT) break;
     golden.push(cell);
   }
-  return { letters, planted, golden };
+  // Plant the ink blots: never on a golden cell, never on a planted-word path start.
+  const blots = [];
+  const blotCandidates = shuffled(random, letters.map((_, i) => i).filter((i) => !starts.has(i) && !golden.includes(i)));
+  for (const cell of blotCandidates) {
+    if (blots.length >= BLOT_COUNT) break;
+    blots.push(cell);
+  }
+  return { letters, planted, golden, blots };
 }
 
 /**
  * Shuffle only the unpainted letters, keeping the painted ones where they are — and
  * keeping golden cells golden: a golden cell's letter never moves, so the gold stays
- * findable after a shuffle.
+ * findable after a shuffle. Blot cells are positional, so their letters shuffle freely
+ * like any other unpainted letter; the blot itself stays on its cell.
  */
 export function shuffleUnpainted(random, letters, painted, golden = []) {
   const goldSet = new Set(golden);

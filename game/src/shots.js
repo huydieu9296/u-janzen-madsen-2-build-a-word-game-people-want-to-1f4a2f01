@@ -52,6 +52,45 @@ function stagedGoldTrace(game) {
   return best.slice(0, Math.max(3, Math.min(best.length, 4)));
 }
 
+/** A mid-trace that runs through an ink blot cell, if the board still holds such a word. */
+function stagedBlotTrace(game) {
+  const blots = new Set(game.blots.filter((c) => !game.painted[c]));
+  if (blots.size === 0) return stagedGoldTrace(game);
+  let best = null;
+  let bestScore = -1;
+  function consider(path) {
+    if (path.length < MIN_WORD) return;
+    if (!path.some((c) => blots.has(c))) return;
+    const word = pathWord(game.letters, path).toLowerCase();
+    if (!WORD_SET.has(word) || game.foundSet.has(word)) return;
+    const fresh = path.filter((cell) => !game.painted[cell]).length;
+    const blotFresh = path.filter((cell) => !game.painted[cell] && blots.has(cell)).length;
+    if (fresh + blotFresh > game.ink) return;
+    const score = fresh * 10 + path.length;
+    if (score > bestScore) {
+      bestScore = score;
+      best = path.slice();
+    }
+  }
+  function walk(path, used) {
+    consider(path);
+    if (path.length >= 7) return;
+    if (!WORD_PREFIXES.has(pathWord(game.letters, path).toLowerCase())) return;
+    const last = path[path.length - 1];
+    for (const next of neighbours(last)) {
+      if (used.has(next)) continue;
+      used.add(next);
+      path.push(next);
+      walk(path, used);
+      path.pop();
+      used.delete(next);
+    }
+  }
+  for (const start of blots) walk([start], new Set([start]));
+  if (!best) return stagedGoldTrace(game);
+  return best.slice(0, Math.max(3, Math.min(best.length, 4)));
+}
+
 /** Play autopilot words until `done(game)` is true, or the step cap is hit. */
 function playUntil(game, done, cap = 120) {
   for (let i = 0; i < cap; i += 1) {
@@ -75,15 +114,15 @@ export function stageShot(name, game) {
     return { screen: SCREEN_PLAY, trace: stagedTrace(game), best: 0 };
   }
   if (name === 'word') {
-    // The money shot: the last word submitted used a golden letter or overflowed the
-    // well, so the feedback line shows GOLDEN / THE WELL OVERFLOWS, and the staged
-    // trace runs through a golden cell. Fall back to the old refund+combo condition
-    // so the scene never comes back empty.
-    playUntil(game, (g) => (g.lastGold > 0 || g.lastWellBonus > 0) && g.wordsPlayed >= 3, 80);
-    if (!(game.lastGold > 0 || game.lastWellBonus > 0)) {
+    // The money shot: the last word submitted used an ink blot, a golden letter or
+    // overflowed the well, so the feedback line shows INK BLOT / GOLDEN / THE WELL
+    // OVERFLOWS, and the staged trace runs through a blot cell. Fall back to the old
+    // refund+combo condition so the scene never comes back empty.
+    playUntil(game, (g) => (g.lastBlot > 0 || g.lastGold > 0 || g.lastWellBonus > 0) && g.wordsPlayed >= 3, 80);
+    if (!(game.lastBlot > 0 || game.lastGold > 0 || game.lastWellBonus > 0)) {
       playUntil(game, (g) => g.lastRefund > 0 && g.combo >= 3 && g.wordsPlayed >= 3, 80);
     }
-    return { screen: SCREEN_PLAY, trace: stagedGoldTrace(game), best: 0 };
+    return { screen: SCREEN_PLAY, trace: stagedBlotTrace(game), best: 0 };
   }
   if (name === 'end') {
     playUntil(game, () => false, 400);

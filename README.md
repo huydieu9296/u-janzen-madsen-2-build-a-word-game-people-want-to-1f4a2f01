@@ -22,10 +22,15 @@ back with long words, and run dry before the board is full and the game ends.
 - **Golden letters** — each board hides **2 golden letters** (✦): a golden fresh letter
   scores **20 points** and refunds **+1 ink**. Hunt them — they are never on a planted
   word's starting cell.
-- **The Inkwell** — every fresh letter you paint fills the well by **1**. At **10** the
-  well overflows for **+5 ink**. The well meter sits in the HUD next to the ink bar.
+- **Ink blots** — each board hides **2 ink blots** (💧): a fresh blot letter costs
+  **2 ink** but scores **25 points** and fills the **Inkwell** by **2**. Route through
+  them for big points — or around them when ink is low! Blots live on cells, not
+  letters, so a shuffle never moves a blot.
+- **The Inkwell** — every fresh letter you paint fills the well by **1** (2 for a blot
+  letter). At **10** the well overflows for **+5 ink**. The well meter sits in the HUD
+  next to the ink bar.
 - **Trace preview** — while you trace, the word line shows the cost before you commit:
-  fresh letters, ink cost, refund and any golden letters or well overflow.
+  fresh letters, ink cost, refund and any golden letters, ink blots or well overflow.
 - **Combos multiply** — valid words in a row score ×1, ×2, ×3… (capped at ×5). A miss
   ("Not a word", "Too short", "Already found") breaks the combo.
 - **Win or lose** — paint all **25 letters** to clear a board (+100 bonus) and move to
@@ -45,23 +50,23 @@ and the side panel repeats the ink rules during play.
   http://localhost:8080. No build step, no network request, no library.
 - **Hand-in:** `main.ts` copies `game/` and `screenshots/` to `/output` and writes
   `/output/dossier.json` with the vendored make.fun library.
-- **Screenshots:** four real renders of the game itself (title + how to play with all 7
-  rules, mid-game, money shot: a golden-letter trace with a well overflow, winning end
-  screen), taken by the maker in a browser.
+- **Screenshots:** four real renders of the game itself (title + how to play with all 8
+  rules, mid-game, money shot: a blot-letter trace with INK BLOT feedback, end
+  screen with blots painted), taken by the maker in a browser at seed 42.
 - **Tests:** `node test-game.mjs` plays the pure game logic in Node (dictionary, board,
-  trace rules, ink, refunds, golden letters, Inkwell meter, soft-lock guard, shuffle,
-  win and lose) — 51 checks.
+  trace rules, ink, refunds, golden letters, ink blots, Inkwell meter, soft-lock guard,
+  shuffle, win and lose) — 65 checks.
 
 ## Files
 
 - `game/index.html` — page shell and all styling (flat colours, system font).
-- `game/src/config.js` — tuning numbers, levels, palette, golden-letter and Inkwell
-  constants.
+- `game/src/config.js` — tuning numbers, levels, palette, golden-letter, ink-blot and
+  Inkwell constants.
 - `game/src/words.js` — the dictionary (~2,500 common English words, 3–8 letters).
 - `game/src/board.js` — board building (hidden words planted on winding paths, 2 golden
-  cells per board), adjacency and trace checks.
-- `game/src/game.js` — the rules: ink, scoring, combos, golden letters, the Inkwell
-  meter, win/lose, autopilot.
+  cells and 2 ink blot cells per board), adjacency and trace checks.
+- `game/src/game.js` — the rules: ink, scoring, combos, golden letters, ink blots, the
+  Inkwell meter, win/lose, autopilot.
 - `game/src/render.js` — the DOM view: board, HUD, ink bar, Inkwell meter, trace
   preview, rules panel, overlays.
 - `game/src/input.js` — mouse drag tracing and keyboard controls.
