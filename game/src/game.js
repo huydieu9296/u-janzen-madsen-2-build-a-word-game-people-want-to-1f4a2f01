@@ -31,6 +31,7 @@ import {
 } from './board.js';
 import { PLAYABLE_WORDS, WORD_SET, isWord } from './words.js';
 import { createRandom } from './random.js';
+import { createStats } from './stats.js';
 
 export const PHASE_PLAY = 'play';
 export const PHASE_BOARD_CLEAR = 'board-clear';
@@ -44,6 +45,26 @@ const BOARD_BONUS = 100;
 const LONGEST_WORD = 8;
 /** The combo multiplier stops here, however long the streak runs. */
 const COMBO_CAP = 5;
+
+/**
+ * One watcher per game, kept beside the game instead of on it, so the
+ * game's own fields — the ones the renderer and the tests read — never
+ * gain a key. A game with no watcher yet gets a fresh one on demand.
+ */
+const watchers = new WeakMap();
+function watcherFor(game) {
+  let watcher = watchers.get(game);
+  if (watcher === undefined) {
+    watcher = createStats();
+    watchers.set(game, watcher);
+  }
+  return watcher;
+}
+
+/** The watched totals for `game`, as a plain object. */
+export function getStats(game) {
+  return watcherFor(game).getSummary();
+}
 
 /**
  * Every proper prefix of a playable word. The board search walks the board
@@ -130,6 +151,7 @@ export function createGame(seed) {
     feedbackKind: 'info',
   };
   dealBoard(game);
+  watchers.set(game, createStats());
   return game;
 }
 
@@ -268,6 +290,11 @@ export function submitPath(game, path) {
   game.lastRefund = preview.refund;
   game.lastWellBonus = wellBonus;
   game.lastTarget = preview.isTarget;
+  const watcher = watcherFor(game);
+  watcher.recordWord(word, preview.fresh, preview.cost);
+  if (preview.isTarget) watcher.recordTarget(word);
+  watcher.recordCombo(multiplier);
+  for (let i = 0; i < preview.blotFresh; i += 1) watcher.recordBlot();
   if (preview.isTarget) game.targetsFound += 1;
   let line = `"${word.toUpperCase()}" — ${points} pts.`;
   if (preview.goldFresh > 0) line += ` GOLDEN: +${preview.goldFresh} ink.`;
@@ -347,6 +374,7 @@ export function shuffleBoard(game) {
     return { ok: false, message: 'Not enough ink to shuffle — it costs 3.' };
   }
   game.ink -= SHUFFLE_COST;
+  watcherFor(game).recordShuffle();
   game.letters = shuffleUnpainted(game.random, game.letters, game.painted, game.golden);
   game.feedback = 'Shuffled the unpainted letters.';
   game.feedbackKind = 'info';
@@ -387,6 +415,7 @@ export function restartGame(game) {
   game.targetsFound = 0;
   game.blotsPainted = 0;
   game.won = false;
+  watcherFor(game).reset();
   dealBoard(game);
 }
 

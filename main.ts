@@ -8,7 +8,15 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier } from './vendor/makefun-game.ts';
+import { buildDossier, canonicalJson } from './vendor/makefun-game.ts';
+import {
+  PHASE_BOARD_CLEAR,
+  PHASE_OVER,
+  autopilotStep,
+  createGame,
+  getStats,
+  nextBoard,
+} from './game/src/game.js';
 
 /** The folder this file lives in — the repository root. */
 const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)));
@@ -32,9 +40,29 @@ const dossierCaps = {
 };
 
 /**
+ * Play one full game with the autopilot on the screenshot seed and report
+ * what it added up to. The autopilot draws from the seed in a fixed order,
+ * so the same seed always ends with the same totals — the hand-in stays
+ * byte-identical from run to run.
+ */
+function probeStats() {
+  const game = createGame(95);
+  for (let step = 0; step < 400; step += 1) {
+    if (game.phase === PHASE_OVER) break;
+    if (game.phase === PHASE_BOARD_CLEAR) {
+      nextBoard(game);
+      continue;
+    }
+    if (!autopilotStep(game)) break;
+  }
+  return getStats(game);
+}
+
+/**
  * Empty the hand-in folder, copy the game and its screenshots in, then
- * write the dossier the library builds from them. The copy and the build
- * are both deterministic, so running this twice writes identical bytes.
+ * write the dossier the library builds from them, with a `stats` section
+ * from the probe game attached. The copy, the build and the probe are all
+ * deterministic, so running this twice writes identical bytes.
  */
 function handIn() {
   rmSync(outDir, { recursive: true, force: true });
@@ -42,8 +70,11 @@ function handIn() {
   cpSync(join(repoRoot, 'game'), join(outDir, 'game'), { recursive: true });
   cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
   const dossier = buildDossier(outDir, dossierCaps);
-  writeFileSync(join(outDir, 'dossier.json'), dossier);
-  console.log(`handed in ${outDir}: dossier.json is ${dossier.length} bytes`);
+  const doc = JSON.parse(new TextDecoder().decode(dossier));
+  doc.stats = probeStats();
+  const withStats = canonicalJson(doc);
+  writeFileSync(join(outDir, 'dossier.json'), withStats);
+  console.log(`handed in ${outDir}: dossier.json is ${withStats.length} bytes`);
 }
 
 handIn();
